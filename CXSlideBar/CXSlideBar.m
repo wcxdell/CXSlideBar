@@ -14,7 +14,7 @@
 @property (strong, nonatomic) UIScrollView * scrollView;
 @property (strong, nonatomic) UIImageView * indicator;
 @property (strong, nonatomic) NSMutableArray * labelArrays;
-@property (weak,nonatomic) NSArray * array;
+@property (copy,nonatomic) NSArray * array;
 @property (assign, nonatomic)  NSInteger labelWidth;
 @property (assign, nonatomic) NSInteger currentIndex;
 
@@ -31,7 +31,7 @@
 }
 
 - (instancetype)initWithFrame:(CGRect)frame{
-    if ([super initWithFrame:frame]) {
+    if ((self = [super initWithFrame:frame])) {
     }
     return self;
 }
@@ -41,7 +41,8 @@
 
 -(void)setupWithArray:(NSArray*) array{
     self.backgroundColor = [UIColor whiteColor];
-    self.array = array;
+    self.array = array ?: @[];
+    [self.scrollView.subviews makeObjectsPerformSelector:@selector(removeFromSuperview)];
     [self addSubview:self.scrollView];
     
     self.tapCategoryTitle = NO;
@@ -50,8 +51,9 @@
     self.labelWidth = 106;
     
     NSInteger categoryCount = [array count];
-    if (DeviceWidth / categoryCount > self.labelWidth) {
-        self.labelWidth = DeviceWidth / categoryCount;
+    if (!categoryCount) { self.scrollView.contentSize = CGSizeZero; return; }
+    if (CGRectGetWidth(self.bounds) / categoryCount > self.labelWidth) {
+        self.labelWidth = CGRectGetWidth(self.bounds) / categoryCount;
         [self.indicator setFrame:CGRectMake(0, self.frame.size.height - 2, self.labelWidth, 1)];
     }
     
@@ -104,12 +106,14 @@
 }
 
 -(void)moveTo:(NSInteger)index{
+    if (index < 0 || index >= self.labelArrays.count) return;
     NSInteger last = self.currentIndex;
     self.currentIndex = index;
     [self highlightedCategory:last];
 }
 
 - (void) highlightedCategory:(NSInteger)lastHighlighted {
+    if (!self.labelArrays.count) return;
     UILabel * labelCurrent = self.labelArrays[self.currentIndex];
     UILabel * labelLast = self.labelArrays[lastHighlighted];
     labelLast.textColor = blackTextColor;
@@ -121,14 +125,14 @@
                          if (self.currentIndex >= 1 && self.currentIndex < [self.array count] - 1) {
                              //中间的category
                              CGFloat offset = (self.currentIndex - 1) * self.labelWidth;
-                             if (offset > self.scrollView.contentSize.width - DeviceWidth) {
-                                 offset = self.scrollView.contentSize.width - DeviceWidth;
+                             if (offset > MAX(0, self.scrollView.contentSize.width - CGRectGetWidth(self.bounds))) {
+                                 offset = MAX(0, self.scrollView.contentSize.width - CGRectGetWidth(self.bounds));
                              }
                              CGPoint point = CGPointMake(offset, 0);
                              self.scrollView.contentOffset = point;
                          }else if ((self.currentIndex - lastHighlighted) > 0) {
                              //最右边的category
-                             CGPoint point = CGPointMake(self.scrollView.contentSize.width - DeviceWidth, 0);
+                             CGPoint point = CGPointMake(MAX(0, self.scrollView.contentSize.width - CGRectGetWidth(self.bounds)), 0);
                              self.scrollView.contentOffset = point;
                          }else if ((lastHighlighted - self.currentIndex) > 0){
                              //最左边的category
@@ -139,6 +143,17 @@
                      completion:^(BOOL finished){
                          self.tapCategoryTitle = NO;
                      }];
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews]; self.scrollView.frame = self.bounds;
+    if (!self.array.count) return;
+    self.labelWidth = MAX(106, CGRectGetWidth(self.bounds) / self.array.count);
+    self.scrollView.contentSize = CGSizeMake(self.array.count*self.labelWidth, CGRectGetHeight(self.bounds));
+    [self.labelArrays enumerateObjectsUsingBlock:^(UILabel *label, NSUInteger index, BOOL *stop) {
+        label.frame = CGRectMake(index*self.labelWidth,0,self.labelWidth,MAX(0,CGRectGetHeight(self.bounds)-2));
+    }];
+    self.indicator.frame = CGRectMake(self.currentIndex*self.labelWidth,CGRectGetHeight(self.bounds)-2,self.labelWidth,1);
 }
 
 #pragma mark - Getter
